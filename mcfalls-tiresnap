@@ -1,0 +1,157 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Symptom = "pulling" | "vibration" | "low_air" | "cracking" | "bald";
+
+export default function CheckPage() {
+  const router = useRouter();
+  const [wear, setWear] = useState<number>(65);
+  const [name, setName] = useState("");
+  const [contact, setContact] = useState("");
+  const [symptoms, setSymptoms] = useState<Record<Symptom, boolean>>({
+    pulling: false,
+    vibration: false,
+    low_air: false,
+    cracking: false,
+    bald: false,
+  });
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  function toggle(sym: Symptom) {
+    setSymptoms((s) => ({ ...s, [sym]: !s[sym] }));
+  }
+
+  function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    // limit to 4
+    setPhotos(files.slice(0, 4));
+  }
+
+  async function onSubmit() {
+    setSubmitting(true);
+
+    // v1: skip real uploads; just compute score + pass along
+    const score = computeScore(wear, symptoms);
+    const status = scoreToStatus(score, symptoms.bald);
+
+    // TODO: Replace with Firebase upload + DB write
+    // const submissionId = await saveSubmission({ wear, symptoms, name, contact, photos })
+
+    setSubmitting(false);
+
+    router.push(
+      `/result?score=${score}&status=${status}&name=${encodeURIComponent(name || "Customer")}`
+    );
+  }
+
+  return (
+    <main style={{ maxWidth: 520, margin: "40px auto", padding: 16, fontFamily: "system-ui" }}>
+      <h1 style={{ marginBottom: 4 }}>McFall TireSnap</h1>
+      <p style={{ marginTop: 0, opacity: 0.8 }}>Scan. Snap. Know.</p>
+
+      <section style={{ padding: 16, border: "1px solid #ddd", borderRadius: 12 }}>
+        <label style={{ display: "block", fontWeight: 600 }}>Upload tire photos (up to 4)</label>
+        <input type="file" accept="image/*" multiple onChange={onFiles} />
+        <div style={{ fontSize: 12, opacity: 0.7, marginTop: 6 }}>
+          Tip: get the tread + sidewall (cracks) in good light.
+        </div>
+
+        <hr style={{ margin: "16px 0" }} />
+
+        <label style={{ display: "block", fontWeight: 600 }}>How worn do they look?</label>
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <span style={{ fontSize: 12, opacity: 0.7 }}>Bald</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={wear}
+            onChange={(e) => setWear(Number(e.target.value))}
+            style={{ width: "100%" }}
+          />
+          <span style={{ fontSize: 12, opacity: 0.7 }}>New</span>
+        </div>
+        <div style={{ marginTop: 6 }}>Wear estimate: <b>{wear}</b>/100</div>
+
+        <hr style={{ margin: "16px 0" }} />
+
+        <div style={{ fontWeight: 600, marginBottom: 6 }}>Any of these happening?</div>
+        {renderCheckbox("Pulling left/right", symptoms.pulling, () => toggle("pulling"))}
+        {renderCheckbox("Vibration / shaking", symptoms.vibration, () => toggle("vibration"))}
+        {renderCheckbox("Low air often", symptoms.low_air, () => toggle("low_air"))}
+        {renderCheckbox("Cracks / dry rot", symptoms.cracking, () => toggle("cracking"))}
+        {renderCheckbox("Bald / cords showing", symptoms.bald, () => toggle("bald"))}
+
+        <hr style={{ margin: "16px 0" }} />
+
+        <label style={{ display: "block", fontWeight: 600 }}>Name (optional)</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} />
+
+        <label style={{ display: "block", fontWeight: 600, marginTop: 10 }}>
+          Phone or Email (recommended)
+        </label>
+        <input value={contact} onChange={(e) => setContact(e.target.value)} style={inputStyle} />
+
+        <button
+          onClick={onSubmit}
+          disabled={submitting}
+          style={{
+            marginTop: 14,
+            width: "100%",
+            padding: "12px 14px",
+            borderRadius: 10,
+            border: "1px solid #111",
+            background: "#111",
+            color: "#fff",
+            fontWeight: 700,
+            cursor: "pointer",
+            opacity: submitting ? 0.7 : 1,
+          }}
+        >
+          {submitting ? "Submitting..." : "Get My Tire Health Score"}
+        </button>
+
+        <p style={{ marginTop: 10, fontSize: 12, opacity: 0.7 }}>
+          This is a quick estimate. For safety, we recommend a free in-person inspection at McFall Tire.
+        </p>
+      </section>
+    </main>
+  );
+}
+
+function renderCheckbox(label: string, checked: boolean, onChange: () => void) {
+  return (
+    <label style={{ display: "flex", gap: 10, alignItems: "center", margin: "6px 0" }}>
+      <input type="checkbox" checked={checked} onChange={onChange} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+const inputStyle: React.CSSProperties = {
+  width: "100%",
+  padding: "10px 12px",
+  borderRadius: 10,
+  border: "1px solid #ddd",
+  marginTop: 6,
+};
+
+function computeScore(wear: number, symptoms: Record<string, boolean>) {
+  let score = wear;
+  if (symptoms.cracking) score -= 10;
+  if (symptoms.low_air) score -= 8;
+  if (symptoms.vibration) score -= 8;
+  if (symptoms.pulling) score -= 6;
+  if (symptoms.bald) score = Math.min(score, 15);
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+function scoreToStatus(score: number, bald: boolean) {
+  if (bald) return "REPLACE_NOW";
+  if (score >= 70) return "SAFE";
+  if (score >= 40) return "MONITOR";
+  return "REPLACE_SOON";
+}
